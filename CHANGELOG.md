@@ -6,13 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
-## [Unreleased]
+## [2.2.1]
 
 - Keep Japanese readings intact when a line contains an uncertain personal name. Aligned translations now correct only the name.
 - Show the uncertain-reading mark for Japanese personal names in the player.
-
-## [2.2.1]
-
 - Stop splitting batches and retrying when the provider reports a spending limit.
 - Keep the Windows release lightweight. Building and packaging no longer download Whisper weights.
 - Fetch and verify the selected model on first transcription, then continue automatically. Text subtitles skip the download.
