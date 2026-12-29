@@ -1,0 +1,50 @@
+class Glossub < Formula
+  desc "Bilingual subtitles with local Whisper transcription"
+  homepage "@HOMEPAGE@"
+  url "@HOMEPAGE@/releases/download/@TAG@/glossub-@TAG@-source.tar.gz"
+  sha256 "@SHA256@"
+  license "MIT"
+  head "@HOMEPAGE@.git", branch: "main"
+
+  depends_on "cmake" => :build
+  depends_on "rust" => :build
+  depends_on "ffmpeg"
+
+  on_linux do
+    depends_on "llvm" => :build
+    depends_on "pkgconf" => :build
+  end
+
+  def install
+    if OS.mac? && File.directory?("/Library/Developer/CommandLineTools/usr/lib")
+      ENV["LIBCLANG_PATH"] ||= "/Library/Developer/CommandLineTools/usr/lib"
+    elsif OS.linux?
+      ENV["LIBCLANG_PATH"] ||= Formula["llvm"].opt_lib
+    end
+
+    args = std_cargo_args
+    args += ["--features", "metal"] if OS.mac? && Hardware::CPU.arm?
+
+    system "cargo", "install", *args
+  end
+
+  def caveats
+    <<~EOS
+      Quickstart:
+        1. Inspect hardware & detected AI CLIs/keys:
+             glossub doctor
+        2. Download the recommended local Whisper model:
+             glossub models download large-v3-turbo-q5_0
+        3. Launch the local web workbench (http://127.0.0.1:3456):
+             glossub serve --open
+
+      Data, downloaded models, and config live in ~/.glossub (override with GLOSSUB_HOME).
+    EOS
+  end
+
+  test do
+    assert_match version.to_s, shell_output("#{bin}/glossub --version")
+    recommended = shell_output("#{bin}/glossub models recommend").strip
+    assert_includes %w[small-q5_1 large-v3-turbo-q5_0 large-v3-turbo], recommended
+  end
+end

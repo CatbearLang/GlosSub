@@ -1,0 +1,183 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to publish. Leave blank to build the selected branch without publishing."
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Build (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            features: "--features metal"
+            archive: tar.gz
+            bin: glossub
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            features: ""
+            archive: tar.gz
+            bin: glossub
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            features: ""
+            archive: tar.gz
+            bin: glossub
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            features: ""
+            archive: zip
+            bin: glossub.exe
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.sha }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-${{ matrix.target }}
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake clang libclang-dev pkg-config
+
+      - name: Configure macOS build environment
+        if: runner.os == 'macOS'
+        run: |
+          brew install cmake
+          if [ -d "/Library/Developer/CommandLineTools/usr/lib" ]; then
+            echo "LIBCLANG_PATH=/Library/Developer/CommandLineTools/usr/lib" >> "$GITHUB_ENV"
+          fi
+
+      - name: Configure Windows libclang
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (Test-Path "C:\Program Files\LLVM\bin") {
+            "LIBCLANG_PATH=C:\Program Files\LLVM\bin" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          }
+
+      - name: Resolve release tag
+        id: meta
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag || (github.event_name == 'push' && github.ref_name) || '' }}
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 | python -c 'import json,sys; print(json.load(sys.stdin)["packages"][0]["version"])')
+          if [[ -z "$TAG" ]]; then TAG="v$version"; fi
+          [[ "$TAG" == "v$version" ]] || { echo "Tag must match Cargo.toml"; exit 1; }
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Build release binary
+        run: cargo build --release --locked --target ${{ matrix.target }} ${{ matrix.features }}
+
+      - name: Check native executable with an isolated profile
+        run: python packaging/check_release.py "target/${{ matrix.target }}/release/${{ matrix.bin }}" "${{ steps.meta.outputs.tag }}"
+
+      - name: Package Unix archive & SHA256
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          STAGE="glossub-${{ steps.meta.outputs.tag }}-${{ matrix.target }}"
+          mkdir -p "dist/${STAGE}"
+          cp "target/${{ matrix.target }}/release/${{ matrix.bin }}" "dist/${STAGE}/"
+          cp README.md LEEME.md LICENSE CHANGELOG.md SECURITY.md "dist/${STAGE}/"
+          cp "Abrir GlosSub.command" "dist/${STAGE}/"
+          chmod +x "dist/${STAGE}/glossub" "dist/${STAGE}/Abrir GlosSub.command"
+          bash -n "dist/${STAGE}/Abrir GlosSub.command"
+          tar -C dist -czf "dist/${STAGE}.tar.gz" "${STAGE}"
+          (cd dist && shasum -a 256 "${STAGE}.tar.gz" > "${STAGE}.tar.gz.sha256")
+          rm -rf "dist/${STAGE}"
+
+      - name: Package Windows archive & SHA256
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $stage = "glossub-${{ steps.meta.outputs.tag }}-${{ matrix.target }}"
+          New-Item -ItemType Directory -Force -Path "dist\$stage" | Out-Null
+          Copy-Item "target\${{ matrix.target }}\release\${{ matrix.bin }}" "dist\$stage\"
+          Copy-Item "Abrir GlosSub.cmd", LICENSE, CHANGELOG.md, SECURITY.md "dist\$stage\"
+          Copy-Item "packaging\windows\USAGE.md" "dist\$stage\README.md"
+          Compress-Archive -Path "dist\$stage" -DestinationPath "dist\$stage.zip" -Force
+          $hash = (Get-FileHash "dist\$stage.zip" -Algorithm SHA256).Hash.ToLower()
+          "$hash  $stage.zip" | Out-File -FilePath "dist\$stage.zip.sha256" -Encoding ascii -NoNewline
+          Remove-Item -Recurse -Force "dist\$stage"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: glossub-${{ matrix.target }}
+          path: dist/*
+
+  publish:
+    name: Publish GitHub Release
+    if: github.event_name == 'push' || inputs.tag != ''
+    permissions:
+      contents: write
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.sha }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Package source and generate the Homebrew formula
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          git archive --format=tar.gz --prefix="glossub-$TAG/" -o "artifacts/glossub-$TAG-source.tar.gz" HEAD
+          python3 packaging/homebrew/generate.py "$GITHUB_REPOSITORY" "$TAG" artifacts
+          ruby -c artifacts/glossub.rb
+
+      - name: Generate combined SHA256SUMS.txt
+        working-directory: artifacts
+        run: |
+          set -euo pipefail
+          sha256sum glossub-*.tar.gz glossub-*.zip glossub.rb | sort -k2 > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          generate_release_notes: true
+          files: |
+            artifacts/glossub-*.tar.gz
+            artifacts/glossub-*.zip
+            artifacts/glossub-*.sha256
+            artifacts/glossub.rb
+            artifacts/SHA256SUMS.txt

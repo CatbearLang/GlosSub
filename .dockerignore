@@ -1,0 +1,12 @@
+**
+!Cargo.toml
+!Cargo.lock
+!src/
+!src/**/*.rs
+!web/
+!web/index.html
+!web/favicon.svg
+!web/styles.css
+!web/app.js
+!web/modules/
+!web/modules/*.mjs

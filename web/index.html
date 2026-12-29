@@ -1,0 +1,846 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f5fb" id="meta-theme-color">
+  <meta name="description" content="Bilingual subtitles with local speech recognition for language learning — color-matched phrases, word glosses, and Anki export.">
+  <title>glosSub — Local Bilingual Subtitles</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<a class="skip-link" href="#main-content">Skip to content</a>
+
+<header class="topbar">
+  <a class="brand" href="#create" id="brand-home" aria-label="glosSub, home">
+    <span class="brand-mark" aria-hidden="true"><span>g</span></span>
+    <span class="brand-name">glos<span>Sub</span></span>
+  </a>
+
+  <nav class="views" aria-label="Main navigation">
+    <button type="button" id="nav-create" class="view-tab is-active" aria-current="page">Create subtitles</button>
+    <button type="button" id="nav-watch" class="view-tab" hidden>▷ Watch video</button>
+    <button type="button" id="nav-library" class="view-tab">My library</button>
+    <button type="button" id="nav-vocab" class="view-tab">Vocabulary <span class="tab-badge" id="vocab-count-badge" hidden>0</span></button>
+  </nav>
+
+  <div class="topbar-actions">
+    <button type="button" class="status-pill" id="btn-status-pill" title="System & engine readiness">
+      <span class="status-dot" aria-hidden="true"></span>
+      <span id="status-pill-text">Checking…</span>
+    </button>
+    <button type="button" class="ghost compact" id="btn-open-settings" aria-label="Settings and Whisper models">
+      <span aria-hidden="true">⚙</span> Models &amp; Settings
+    </button>
+    <button type="button" class="icon-btn" id="btn-theme-toggle" aria-label="Toggle dark theme" title="Switch light / dark theme">
+      <span id="theme-icon" aria-hidden="true">☾</span>
+    </button>
+  </div>
+</header>
+
+<p class="offline" id="offline-banner" role="alert" hidden>
+  Cannot reach the local glosSub server. Your unsaved edits stay in this tab; we'll reconnect automatically.
+</p>
+
+<!-- First-Run Setup Wizard (visible automatically when no Whisper model or AI provider is ready) -->
+<section class="setup-wizard-wrap" id="setup-wizard" aria-labelledby="wizard-title" hidden>
+  <div class="card wizard-card">
+    <div class="wizard-head">
+      <div>
+        <p class="eyebrow">FIRST-RUN SETUP</p>
+        <h2 id="wizard-title">Get ready in two quick steps</h2>
+        <p class="hint" id="wizard-hardware">Detecting your hardware, FFmpeg, and local AI tools…</p>
+      </div>
+      <button type="button" class="ghost compact" id="btn-wizard-dismiss">Dismiss</button>
+    </div>
+
+    <div class="wizard-grid">
+      <div class="wizard-step" id="wizard-step-whisper">
+        <div class="wizard-step-head">
+          <span class="step-number" aria-hidden="true">1</span>
+          <div>
+            <h3>Local Whisper Model</h3>
+            <p class="hint">The selected model downloads automatically on first transcription. Text subtitles skip this step.</p>
+          </div>
+        </div>
+        <div class="wizard-whisper-box" id="wizard-whisper-box">
+          <p class="state">Checking selected model…</p>
+        </div>
+      </div>
+
+      <div class="wizard-step" id="wizard-step-provider">
+        <div class="wizard-step-head">
+          <span class="step-number" aria-hidden="true">2</span>
+          <div>
+            <h3>Choose AI Translation Engine</h3>
+            <p class="hint">Cloud services receive subtitle text and context. For offline translation, choose a local model in Ollama or LM Studio.</p>
+          </div>
+        </div>
+        <div class="wizard-provider-box" id="wizard-provider-box">
+          <p class="state">Detecting installed CLIs &amp; keys…</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<main id="main-content" data-phase="select">
+  <!-- ==================== CREATE & WATCH WORKSPACE ==================== -->
+  <section id="view-create" aria-label="Create and watch subtitles">
+    <div class="flow-head">
+      <div class="flow-title">
+        <p class="eyebrow">LOCAL WHISPER · YOUR SHOWS IN TWO LANGUAGES</p>
+        <h1 id="workflow-heading">Drop a video. Watch it with bilingual subtitles.</h1>
+      </div>
+      <ol class="journey" aria-label="Workflow steps">
+        <li id="flow-step-1" data-state="current" aria-current="step"><span class="journey-number" aria-hidden="true">1</span><span class="journey-label">File &amp; languages</span></li>
+        <li id="flow-step-2" data-state="locked"><span class="journey-number" aria-hidden="true">2</span><span class="journey-label">Translate</span></li>
+        <li id="flow-step-3" data-state="locked"><span class="journey-number" aria-hidden="true">3</span><span class="journey-label">Watch &amp; learn</span></li>
+      </ol>
+    </div>
+
+    <div class="resume-banner" id="resume-banner" hidden>
+      <span class="resume-icon" aria-hidden="true">▷</span>
+      <p><strong>Continue watching?</strong> <span id="resume-name"></span> already has bilingual subtitles.</p>
+      <button class="go" id="btn-resume" type="button">Watch video again</button>
+    </div>
+
+    <div class="desk">
+      <!-- STEP 1: SETUP PANEL -->
+      <section class="card setup-panel" id="setup-panel" aria-label="File and language settings">
+        <fieldset id="setup-controls" class="setup-controls">
+          <legend class="sr-only">Choose media and languages</legend>
+
+          <!-- Left column: File input -->
+          <div class="setup-file" id="setup-file" data-file-state="empty">
+            <h2 class="setup-heading"><span class="step-number" aria-hidden="true">1</span>Choose your video or subtitles</h2>
+
+            <input class="sr-only" id="upload-files" type="file" multiple
+              accept=".mp4,.mkv,.webm,.mov,.avi,.m4v,.wav,.mp3,.m4a,.flac,.ogg,.opus,.srt,.vtt,.ass,.ssa"
+              aria-describedby="upload-status upload-note">
+
+            <label class="upload-zone" id="upload-zone" for="upload-files">
+              <span class="upload-symbol" aria-hidden="true">↑</span>
+              <strong class="upload-title">Drag a video here or click to choose</strong>
+              <span class="upload-formats">MP4, MKV, MOV, WebM · WAV, MP3, M4A · or SRT, VTT, ASS</span>
+            </label>
+
+            <div class="file-status" id="file-status">
+              <span class="file-status-icon" aria-hidden="true"></span>
+              <div class="file-status-body">
+                <p class="file-status-label" id="file-status-label">Preparing file</p>
+                <p class="chosen" id="chosen">No file selected yet.</p>
+                <progress class="upload-progress" id="upload-progress" max="100" value="0" aria-label="Upload progress" hidden></progress>
+                <p class="state upload-status" id="upload-status" role="status" aria-live="polite"></p>
+              </div>
+              <button type="button" class="ghost change-file" id="btn-change-file">Change</button>
+            </div>
+
+            <div class="local-picker-row">
+              <button type="button" class="ghost picker-trigger" id="btn-open-browser">
+                <span aria-hidden="true">▱</span> Browse local disk (zero-copy)
+              </button>
+              <div class="path-quick-form">
+                <label class="sr-only" for="quick-path-input">Or paste a local file path</label>
+                <input type="text" id="quick-path-input" placeholder="Or paste local path (e.g. ~/Movies/episode.mp4)" autocomplete="off">
+                <button type="button" class="ghost compact" id="btn-use-path">Use</button>
+              </div>
+            </div>
+
+            <p class="hint upload-note" id="upload-note">
+              Link a file to play it from disk. Uploads and alternate audio previews are saved locally.
+            </p>
+          </div>
+
+          <!-- Right column: Languages & reading options -->
+          <div class="setup-options">
+            <h2 class="setup-heading" id="h-run"><span class="step-number" aria-hidden="true">2</span>Choose languages</h2>
+
+            <div class="language-row">
+              <div class="field">
+                <label for="source-lang">Episode language</label>
+                <select id="source-lang">
+                  <option value="auto" selected>Auto-detect</option>
+                  <option value="ja">Japanese (日本語)</option>
+                  <option value="ko">Korean (한국어)</option>
+                  <option value="zh">Chinese (中文)</option>
+                  <option value="es">Spanish (Español)</option>
+                  <option value="en">English</option>
+                  <option value="fr">French (Français)</option>
+                  <option value="de">German (Deutsch)</option>
+                  <option value="pt">Portuguese (Português)</option>
+                  <option value="it">Italian (Italiano)</option>
+                  <option value="ru">Russian (Русский)</option>
+                </select>
+              </div>
+              <span class="language-arrow" aria-hidden="true">→</span>
+              <div class="field">
+                <label for="target-lang">Translate to</label>
+                <select id="target-lang">
+                  <option value="en" selected>English</option>
+                  <option value="es">Spanish (Español)</option>
+                  <option value="ja">Japanese (日本語)</option>
+                  <option value="ko">Korean (한국어)</option>
+                  <option value="zh">Chinese (中文)</option>
+                  <option value="fr">French (Français)</option>
+                  <option value="de">German (Deutsch)</option>
+                  <option value="pt">Portuguese (Português)</option>
+                  <option value="it">Italian (Italiano)</option>
+                  <option value="ru">Russian (Русский)</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Visual Reading Choice Cards (adapts dynamically for ja / zh / ko / auto) -->
+            <fieldset class="reading-choice" id="romaji-fieldset">
+              <legend id="romaji-legend">How do you want to read the original script?</legend>
+              <div class="reading-options">
+                <label class="reading-option">
+                  <input type="radio" name="romaji" value="replace">
+                  <span class="reading-sample" id="sample-reading-only" lang="ja-Latn">konnichiwa</span>
+                  <span class="reading-name">Pronunciation<small id="label-reading-only">Romaji / Pinyin</small></span>
+                </label>
+                <label class="reading-option">
+                  <input type="radio" name="romaji" value="off">
+                  <span class="reading-sample" id="sample-script-only" lang="ja">こんにちは</span>
+                  <span class="reading-name">Native script<small id="label-script-only">Original characters</small></span>
+                </label>
+                <label class="reading-option">
+                  <input type="radio" name="romaji" value="extra" checked>
+                  <span class="reading-sample reading-both">
+                    <span id="sample-both-script" lang="ja">こんにちは</span>
+                    <span id="sample-both-reading" lang="ja-Latn">konnichiwa</span>
+                  </span>
+                  <span class="reading-name">Both<small>one above the other</small></span>
+                </label>
+              </div>
+              <p class="hint">You can switch this live at any time while watching.</p>
+            </fieldset>
+
+            <!-- Visual Layout Choice Cards with dark mini-player previews -->
+            <fieldset class="reading-choice layout-choice" id="layout-fieldset">
+              <legend>How do you want to view the translation?</legend>
+              <div class="reading-options layout-options">
+                <label class="reading-option">
+                  <input type="radio" name="layout" value="stacked">
+                  <span class="layout-sample layout-stacked" aria-hidden="true">
+                    <span>Koko desu ne</span>
+                    <span>It's here, right?</span>
+                  </span>
+                  <span class="reading-name">Full sentence<small>original on top, translation below</small></span>
+                </label>
+                <label class="reading-option">
+                  <input type="radio" name="layout" value="aligned" checked>
+                  <span class="layout-sample layout-aligned" aria-hidden="true">
+                    <span><b>Koko</b><i>here</i></span>
+                    <span><b>desu ne</b><i>right?</i></span>
+                  </span>
+                  <span class="reading-name">Word by word<small>each original phrase above its meaning</small></span>
+                </label>
+              </div>
+            </fieldset>
+
+            <div class="learning-options">
+              <label class="check learning-option">
+                <input type="checkbox" id="opt-align" checked>
+                <span><strong>Color matching words</strong><small>Original phrases and their translations share matching colors.</small></span>
+              </label>
+              <label class="check learning-option">
+                <input type="checkbox" id="opt-study-notes" checked>
+                <span><strong>Highlight idioms &amp; grammar notes</strong><small>Adds concise study callouts for non-literal expressions and nuances.</small></span>
+              </label>
+            </div>
+
+            <details class="advanced" id="more-options">
+              <summary>More options<span aria-hidden="true">+</span></summary>
+              <div class="advanced-body">
+                <div class="field">
+                  <label for="opt-title">Series or video title <span class="opt">· optional</span></label>
+                  <input type="text" id="opt-title" placeholder="Seeds the Episode Show Bible with accurate character names" autocomplete="off">
+                </div>
+
+                <fieldset class="field source-options">
+                  <legend id="source-mode-label">Subtitle source</legend>
+                  <div class="modes" role="radiogroup" aria-labelledby="source-mode-label">
+                    <label class="radio"><input type="radio" name="source-mode" value="audio" checked><span>Transcribe audio locally (Whisper)</span></label>
+                    <label class="radio"><input type="radio" name="source-mode" value="sidecar"><span>Use a subtitle file (zero-ASR fast path)</span></label>
+                    <label class="radio"><input type="radio" name="source-mode" value="track"><span>Use embedded text subtitle track</span></label>
+                  </div>
+                </fieldset>
+
+                <div class="field" id="source-audio-field">
+                  <label for="audio-track">Audio track</label>
+                  <select id="audio-track"><option value="0">Main audio</option></select>
+                  <p class="hint" id="audio-preview-hint" hidden>Playing an alternate track may save a local preview the size of the video. Deleting the project removes it.</p>
+                </div>
+
+                <div class="field" id="source-sidecar-field" hidden>
+                  <label for="subtitle-source">Sibling subtitle file</label>
+                  <select id="subtitle-source"><option value="">Select a subtitle file</option></select>
+                  <p class="hint" id="sidecar-hint">Choose a video first to discover sibling subtitles.</p>
+                </div>
+
+                <div class="field" id="source-track-field" hidden>
+                  <label for="subtitle-track">Embedded text subtitle track</label>
+                  <select id="subtitle-track"><option value="">Select a track</option></select>
+                  <p class="hint" id="subtrack-hint">Text tracks (SRT/ASS/WebVTT/mov_text) skip Whisper completely.</p>
+                </div>
+
+                <div class="two-col-fields">
+                  <div class="field">
+                    <label for="opt-provider">AI Provider</label>
+                    <select id="opt-provider"><option value="auto">Default from settings</option></select>
+                  </div>
+                  <div class="field">
+                    <label for="opt-model">AI Model <span class="opt">· optional</span></label>
+                    <select id="opt-model"><option value="">Default for provider</option></select>
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label for="opt-whisper-model">Whisper Model</label>
+                  <select id="opt-whisper-model"><option value="">Default from settings</option></select>
+                </div>
+
+                <div class="field">
+                  <span class="label-as-text" id="formats-label">Export files</span>
+                  <div class="pills" id="opt-formats" role="group" aria-labelledby="formats-label">
+                    <label class="pill"><input type="checkbox" value="ass" checked><span>Color-styled <small>.ass</small></span></label>
+                    <label class="pill"><input type="checkbox" value="srt" checked><span>Universal <small>.srt</small></span></label>
+                    <label class="pill"><input type="checkbox" value="vtt"><span>WebVTT <small>.vtt</small></span></label>
+                    <label class="pill"><input type="checkbox" value="json"><span>Data <small>.json</small></span></label>
+                  </div>
+                </div>
+
+                <div class="field rerun-field">
+                  <label class="check"><input type="checkbox" id="opt-force"><span>Generate again from scratch (bypass cache)</span></label>
+                </div>
+              </div>
+            </details>
+
+            <button class="go" id="btn-run" type="button" disabled>Generate subtitles</button>
+            <p class="generation-note" id="run-note">Select a video, audio, or subtitle file to begin.</p>
+            <p class="err" id="run-err" role="alert" hidden></p>
+            <p class="ok" id="run-ok" role="status" hidden></p>
+          </div>
+        </fieldset>
+      </section>
+
+      <!-- STEP 2: PROCESSING PANEL (Live SSE) -->
+      <section class="card processing-panel" id="processing-panel" aria-labelledby="processing-title" hidden>
+        <div class="processing-head">
+          <span class="processing-symbol" id="processing-symbol" aria-hidden="true"></span>
+          <div class="processing-heading">
+            <h2 id="processing-title">Preparing your bilingual subtitles</h2>
+            <p class="processing-file" id="processing-file"></p>
+          </div>
+          <span class="engine-chip" id="processing-engine-chip" hidden></span>
+        </div>
+
+        <div class="processing-meter">
+          <div class="meter-labels">
+            <p class="processing-stage" id="processing-stage" role="status" aria-live="polite">Starting…</p>
+            <span class="processing-percent" id="processing-percent">0%</span>
+          </div>
+          <progress id="processing-progress" max="100" value="0" aria-label="Subtitle generation progress"></progress>
+        </div>
+
+        <ol class="stage-list" id="stage-list" aria-label="Pipeline stages">
+          <li data-stage="extract" data-state="waiting"><span class="stage-dot" aria-hidden="true"></span><span>Extracting audio &amp; speech regions (VAD)</span></li>
+          <li data-stage="transcribe" data-state="waiting"><span class="stage-dot" aria-hidden="true"></span><span>Transcribing locally with Whisper</span></li>
+          <li data-stage="bible" data-state="waiting"><span class="stage-dot" aria-hidden="true"></span><span>Building Episode Show Bible (glossary &amp; registers)</span></li>
+          <li data-stage="translate" data-state="waiting"><span class="stage-dot" aria-hidden="true"></span><span>Translating &amp; color-matching phrases</span></li>
+          <li data-stage="render" data-state="waiting"><span class="stage-dot" aria-hidden="true"></span><span>Exporting subtitle files</span></li>
+        </ol>
+
+        <div class="processing-meta">
+          <p id="processing-elapsed" role="timer" aria-live="off"></p>
+          <p id="processing-eta"></p>
+          <p id="processing-batches"></p>
+          <p id="processing-connection"></p>
+        </div>
+
+        <p id="processing-detail" class="processing-detail"></p>
+
+        <div class="processing-actions">
+          <button class="ghost danger-ghost" id="flow-cancel" type="button">Cancel job</button>
+          <button class="go" id="flow-retry" type="button" hidden>Try again</button>
+          <button class="ghost" id="flow-new-file" type="button" hidden>Choose another file</button>
+        </div>
+      </section>
+
+      <!-- STEP 3: WATCH & LEARN RESULTS STAGE -->
+      <div class="results" id="results-panel" hidden>
+        <div class="result-toolbar">
+          <p class="result-ready">
+            <span class="result-check" aria-hidden="true">✓</span>
+            <span>
+              <strong>Subtitles ready.</strong>
+              <span class="preview-name" id="preview-name">No video selected.</span>
+            </span>
+          </p>
+          <div class="result-toolbar-actions">
+            <button class="ghost compact" id="btn-view-bible" type="button" hidden>Show Bible</button>
+            <button class="ghost" id="btn-new-video" type="button">Translate another video</button>
+          </div>
+        </div>
+
+        <div class="watch-grid" id="watch-grid">
+          <section class="player-card" aria-labelledby="h-preview">
+            <h2 class="sr-only" id="h-preview">Subtitled video player</h2>
+
+            <div class="local-preview-controls" id="local-preview-controls" hidden>
+              <p class="hint" id="local-preview-hint">Don't see video? Open a local video file to watch it with these subtitles.</p>
+              <button class="ghost compact" id="btn-local-preview" type="button">Open local video</button>
+              <input id="preview-local-file" type="file" accept="video/*,audio/*" hidden>
+              <p class="state" id="local-preview-status" role="status" aria-live="polite" hidden></p>
+            </div>
+
+            <div class="player-stage" id="player-stage">
+              <div class="player-shell" id="player-shell">
+                <video id="preview" controls controlslist="nofullscreen" preload="metadata" playsinline aria-label="Video player"></video>
+                <div class="player-placeholder" aria-hidden="true">
+                  <span class="play-symbol">▷</span>
+                  <strong>Open your video to watch with bilingual subtitles.</strong>
+                  <span>Audio-only or standalone subtitle jobs still play cues and interactive glosses.</span>
+                </div>
+
+                <!-- Live Bilingual Interlinear Overlay -->
+                <div class="cue-preview" id="cue-preview" aria-live="polite" aria-label="Current subtitle">
+                  <div class="subtitle-pairs" id="cue-preview-pairs" hidden></div>
+                  <p class="cue-preview-src" id="cue-preview-src"></p>
+                  <p class="cue-preview-reading" id="cue-preview-reading" hidden></p>
+                  <p class="cue-preview-tgt" id="cue-preview-tgt"></p>
+                </div>
+
+                <!-- Floating Contextual Word/Phrase Gloss Popover -->
+                <aside class="gloss-popover" id="gloss-popover" role="dialog" aria-modal="false" aria-labelledby="gloss-surface" hidden>
+                  <div class="gloss-head">
+                    <div class="gloss-term-wrap">
+                      <strong class="gloss-surface" id="gloss-surface"></strong>
+                      <span class="gloss-reading" id="gloss-reading"></span>
+                    </div>
+                    <div class="gloss-badges">
+                      <span class="gloss-badge" id="gloss-pos" hidden></span>
+                      <span class="gloss-badge" id="gloss-register" hidden></span>
+                      <span class="gloss-badge gloss-cached" id="gloss-cached" hidden>Instant</span>
+                      <button type="button" class="icon-btn compact-icon" id="btn-gloss-close" aria-label="Close word gloss">×</button>
+                    </div>
+                  </div>
+                  <div class="gloss-loading" id="gloss-loading" hidden>
+                    <span class="mini-spinner" aria-hidden="true"></span>
+                    <span>Analyzing expression in context…</span>
+                  </div>
+                  <p class="err gloss-error" id="gloss-error" role="alert" hidden></p>
+                  <div class="gloss-body" id="gloss-body" hidden>
+                    <p class="gloss-meaning" id="gloss-meaning"></p>
+                    <p class="gloss-literal" id="gloss-literal" hidden></p>
+                    <p class="gloss-lemma" id="gloss-lemma" hidden></p>
+                    <p class="gloss-grammar" id="gloss-grammar" hidden></p>
+                    <div class="gloss-example" id="gloss-example" hidden>
+                      <p class="gloss-ex-src" id="gloss-ex-src"></p>
+                      <p class="gloss-ex-tgt" id="gloss-ex-tgt"></p>
+                    </div>
+                    <div class="gloss-actions">
+                      <button type="button" class="go compact-go" id="btn-gloss-save">★ Save to Vocabulary</button>
+                    </div>
+                  </div>
+                </aside>
+              </div>
+
+              <!-- High-signal study note callout bar (never obscures video frame) -->
+              <div class="cue-note-bar" id="cue-note-bar" hidden>
+                <span class="note-kind-badge" id="cue-note-kind">Idiom</span>
+                <p><strong id="cue-note-phrase"></strong> — <span id="cue-note-text"></span></p>
+              </div>
+
+              <div class="viewer-controls">
+                <!-- Row 1: Practice transport -->
+                <div class="transport" aria-label="Practice controls">
+                  <div class="phrase-controls">
+                    <button class="ghost" id="btn-prev-cue" type="button" title="J or Alt + ←">← Previous</button>
+                    <button class="ghost" id="btn-repeat-cue" type="button" aria-pressed="false" title="R or Alt + R">Repeat line: off</button>
+                    <button class="ghost" id="btn-next-cue" type="button" title="K or Alt + →">Next →</button>
+                    <button class="ghost" id="btn-auto-pause" type="button" aria-pressed="false" title="P — Pause at the end of each subtitle">Pause each line: off</button>
+                    <div class="speed-control" role="group" aria-label="Playback speed">
+                      <button type="button" id="speed-down" aria-label="Slower ([)" title="Slower ([)">−</button>
+                      <span id="speed-value" aria-live="polite">1.0×</span>
+                      <button type="button" id="speed-up" aria-label="Faster (])" title="Faster (])">+</button>
+                    </div>
+                  </div>
+                  <div class="stage-right-controls">
+                    <button class="ghost note-toggle" id="btn-note-toggle" type="button" aria-pressed="true" hidden>💡 Note</button>
+                    <button class="ghost" id="btn-toggle-transcript" type="button" aria-pressed="true">Transcript</button>
+                    <button class="ghost" id="btn-fullscreen" type="button" title="F">Full screen</button>
+                  </div>
+                </div>
+
+                <!-- Row 2: Categorized subtitle appearance & reading controls -->
+                <div class="viewing-options" id="viewing-options" aria-label="Subtitle display settings">
+                  <div class="option-group">
+                    <span class="group-label">Original</span>
+                    <div class="reading-switch" id="reading-switch" role="group" aria-label="Original script display" hidden>
+                      <button type="button" data-reading="reading" aria-pressed="false" id="tab-reading-mode">Romaji</button>
+                      <button type="button" data-reading="original" aria-pressed="false" id="tab-original-mode">Script</button>
+                      <button type="button" data-reading="both" aria-pressed="true">Both</button>
+                    </div>
+                    <button class="ghost" id="toggle-src" type="button" aria-pressed="true" title="O">Original: on</button>
+                  </div>
+
+                  <div class="option-group">
+                    <span class="group-label">Translation</span>
+                    <div class="reading-switch layout-switch" id="layout-switch" role="group" aria-label="Subtitle layout">
+                      <button type="button" data-layout="stacked" aria-pressed="false">Full sentence</button>
+                      <button type="button" data-layout="aligned" aria-pressed="true">Word by word</button>
+                    </div>
+                    <button class="ghost" id="toggle-tgt" type="button" aria-pressed="true" title="T">Translation: on</button>
+                  </div>
+
+                  <div class="option-group">
+                    <span class="group-label">Appearance</span>
+                    <div class="size-control" role="group" aria-label="Subtitle text size">
+                      <button type="button" id="size-down" aria-label="Smaller subtitles">A−</button>
+                      <span id="size-value" aria-live="polite">100%</span>
+                      <button type="button" id="size-up" aria-label="Larger subtitles">A+</button>
+                    </div>
+                    <button class="ghost" id="toggle-box" type="button" aria-pressed="false">Text background: off</button>
+                    <button class="ghost speaker-toggle" id="toggle-speakers" type="button" aria-pressed="false" hidden>
+                      <span class="speaker-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                      <span id="speaker-toggle-label">Color per speaker: off</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <p class="warn" id="codec-warn" role="alert" hidden></p>
+            <p class="hint shortcuts-hint">
+              Click any subtitle word for an instant contextual gloss. Shortcuts: <kbd>Space</kbd> play/pause · <kbd>J</kbd>/<kbd>K</kbd> or <kbd>Alt</kbd>+<kbd>←</kbd>/<kbd>→</kbd> lines · <kbd>R</kbd> repeat · <kbd>P</kbd> auto-pause · <kbd>T</kbd> translation · <kbd>[</kbd>/<kbd>]</kbd> speed · <kbd>F</kbd> fullscreen.
+            </p>
+          </section>
+
+          <!-- Synced Interactive Transcript Sidebar -->
+          <aside class="card transcript-sidebar" id="transcript-sidebar" aria-label="Interactive transcript">
+            <div class="sidebar-head">
+              <h2>Transcript</h2>
+              <span class="sidebar-count" id="transcript-count">0 lines</span>
+            </div>
+            <div class="sidebar-filters">
+              <label class="sr-only" for="transcript-search">Search transcript</label>
+              <input type="search" id="transcript-search" placeholder="Search dialogue…" autocomplete="off">
+              <label class="check compact-check">
+                <input type="checkbox" id="transcript-review-only">
+                <span>Needs review</span>
+              </label>
+            </div>
+            <ol class="transcript-list" id="transcript-list" aria-label="Synced subtitle lines"></ol>
+          </aside>
+        </div>
+
+        <!-- Bottom row: Downloads + Collapsible Cue Editor -->
+        <div class="result-extras">
+          <section class="card download-card" aria-labelledby="h-downloads">
+            <h2 id="h-downloads">Export subtitles</h2>
+            <p class="hint" id="downloads-hint">Download color-styled ASS for VLC/mpv, universal SRT/VTT, editable JSON, or burn into MP4.</p>
+            <ul class="downloads" id="downloads"></ul>
+            <div class="burnin-row" id="burnin-row">
+              <button type="button" class="ghost compact" id="btn-burn-mp4">Burn-in MP4</button>
+              <span class="hint" id="burnin-status"></span>
+            </div>
+          </section>
+
+          <details class="card editor-card" id="editor-panel">
+            <summary>Edit lines <span class="opt">· optional</span></summary>
+            <div class="editor-body">
+              <div class="card-head">
+                <h2 id="h-cues" class="sr-only">Subtitle cue editor</h2>
+                <div class="cue-tools">
+                  <button class="ghost compact" id="btn-undo" type="button" disabled>Undo</button>
+                  <button class="ghost compact" id="btn-redo" type="button" disabled>Redo</button>
+                  <button class="ghost compact save-button" id="cue-save" type="button" disabled>Save changes</button>
+                </div>
+              </div>
+              <p class="hint" id="cue-meta">Edit timings, original text, or translation. Saving instantly updates exports without re-running AI.</p>
+              <div class="editor-search">
+                <div class="field">
+                  <label class="sr-only" for="cue-search">Filter lines in editor</label>
+                  <input type="search" id="cue-search" placeholder="Search original or translation…" autocomplete="off">
+                </div>
+                <label class="check"><input type="checkbox" id="filter-warnings"><span>Needs review only</span></label>
+              </div>
+              <p class="warn" id="cue-warn" role="status" hidden></p>
+              <p class="err" id="cue-err" role="alert" hidden></p>
+              <div class="conflict" id="conflict-bar" hidden>
+                <p>Subtitles were updated in another tab or process. Reloading will discard your unsaved edits.</p>
+                <button class="ghost compact" id="btn-reload-cues" type="button">Reload server version</button>
+              </div>
+              <p class="state" id="save-status" role="status"></p>
+              <ol class="cues" id="cue-list"></ol>
+            </div>
+          </details>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== MY LIBRARY VIEW ==================== -->
+  <section id="view-library" aria-label="My library" hidden>
+    <div class="section-wrap">
+      <div class="flow-head section-intro">
+        <div class="flow-title">
+          <p class="eyebrow">YOUR LOCAL ARCHIVE</p>
+          <h1>My library</h1>
+          <p class="intro-copy">All processed videos and subtitle projects stored locally in SQLite. Open any item to watch, gloss, edit, or export.</p>
+        </div>
+        <button class="ghost" id="btn-library-refresh" type="button">Refresh</button>
+      </div>
+
+      <section class="card" aria-labelledby="h-jobs">
+        <div class="library-toolbar">
+          <h2 id="h-jobs" class="sr-only">Saved subtitle jobs</h2>
+          <div class="field search-grow">
+            <label class="sr-only" for="library-search">Search library</label>
+            <input type="search" id="library-search" placeholder="Filter by title, filename, or language…" autocomplete="off">
+          </div>
+          <div class="filter-pills" id="library-filter-pills" role="group" aria-label="Filter by status">
+            <button type="button" class="filter-pill is-active" data-filter="all">All</button>
+            <button type="button" class="filter-pill" data-filter="completed">Ready</button>
+            <button type="button" class="filter-pill" data-filter="running">Active</button>
+            <button type="button" class="filter-pill" data-filter="failed">Failed</button>
+          </div>
+        </div>
+        <p class="state" id="jobs-state" role="status">Loading library…</p>
+        <ul class="jobs" id="jobs"></ul>
+      </section>
+    </div>
+  </section>
+
+  <!-- ==================== VOCABULARY DECK VIEW ==================== -->
+  <section id="view-vocab" aria-label="Saved vocabulary deck" hidden>
+    <div class="section-wrap">
+      <div class="flow-head section-intro">
+        <div class="flow-title">
+          <p class="eyebrow">SAVED FROM YOUR SCENES</p>
+          <h1>Vocabulary deck</h1>
+          <p class="intro-copy">Expressions saved while watching, with readings, contextual meanings, and source sentences ready for Anki.</p>
+        </div>
+        <div class="vocab-header-actions">
+          <button class="ghost" id="btn-vocab-study" type="button" aria-pressed="false" hidden>Flashcard mode</button>
+          <a class="go compact-go" id="btn-vocab-export" href="/api/vocab/export.tsv" download="glossub-anki-deck.tsv">↓ Export to Anki (.tsv)</a>
+        </div>
+      </div>
+
+      <!-- Flashcard Study Stage -->
+      <section class="card flashcard-stage" id="flashcard-stage" aria-label="Flashcard review" hidden>
+        <div class="flashcard-top">
+          <span class="flashcard-counter" id="flashcard-counter">1 / 1</span>
+          <button type="button" class="ghost compact" id="btn-flashcard-exit">Back to list</button>
+        </div>
+        <div class="flashcard" id="flashcard" tabindex="0" role="button" aria-label="Flip flashcard">
+          <div class="flashcard-front">
+            <span class="flashcard-lang" id="fc-lang"></span>
+            <p class="flashcard-term" id="fc-term"></p>
+            <p class="flashcard-reading" id="fc-reading"></p>
+            <p class="flashcard-ctx" id="fc-ctx-src"></p>
+            <span class="flashcard-tap-hint">Click card or press Space to reveal</span>
+          </div>
+          <div class="flashcard-back" id="fc-back" hidden>
+            <p class="flashcard-meaning" id="fc-meaning"></p>
+            <p class="flashcard-literal" id="fc-literal"></p>
+            <p class="flashcard-ctx-tgt" id="fc-ctx-tgt"></p>
+            <p class="flashcard-note" id="fc-note"></p>
+          </div>
+        </div>
+        <div class="flashcard-nav">
+          <button type="button" class="ghost" id="btn-fc-prev">← Previous</button>
+          <button type="button" class="ghost" id="btn-fc-flip">Flip card</button>
+          <button type="button" class="ghost" id="btn-fc-jump" hidden>▷ Watch scene</button>
+          <button type="button" class="ghost" id="btn-fc-next">Next →</button>
+        </div>
+      </section>
+
+      <section class="card" id="vocab-list-card" aria-labelledby="h-vocab">
+        <div class="library-toolbar">
+          <h2 id="h-vocab" class="sr-only">Saved expressions</h2>
+          <div class="field search-grow">
+            <label class="sr-only" for="vocab-search">Search saved vocabulary</label>
+            <input type="search" id="vocab-search" placeholder="Search word, reading, meaning, or sentence…" autocomplete="off">
+          </div>
+          <select id="vocab-lang-filter" class="compact-select" aria-label="Filter by language">
+            <option value="">All languages</option>
+            <option value="ja">Japanese</option>
+            <option value="ko">Korean</option>
+            <option value="zh">Chinese</option>
+            <option value="es">Spanish</option>
+            <option value="en">English</option>
+            <option value="fr">French</option>
+            <option value="de">German</option>
+            <option value="pt">Portuguese</option>
+            <option value="it">Italian</option>
+            <option value="ru">Russian</option>
+          </select>
+        </div>
+        <p class="state" id="vocab-state" role="status">Loading vocabulary…</p>
+        <ul class="vocab-grid" id="vocab-list"></ul>
+      </section>
+    </div>
+  </section>
+</main>
+
+<!-- ==================== MODALS ==================== -->
+
+<!-- Settings & Whisper Models Modal -->
+<div class="modal-backdrop" id="modal-settings" role="dialog" aria-modal="true" aria-labelledby="modal-settings-title" hidden>
+  <div class="modal-panel modal-wide">
+    <div class="modal-head">
+      <h2 id="modal-settings-title">Models &amp; Settings</h2>
+      <button type="button" class="icon-btn" data-close-modal="modal-settings" aria-label="Close settings">×</button>
+    </div>
+    <div class="modal-tabs" role="tablist" aria-label="Settings sections">
+      <button type="button" class="modal-tab is-active" role="tab" aria-selected="true" data-settings-tab="models">Whisper Models</button>
+      <button type="button" class="modal-tab" role="tab" aria-selected="false" data-settings-tab="providers">AI Providers</button>
+      <button type="button" class="modal-tab" role="tab" aria-selected="false" data-settings-tab="defaults">Defaults &amp; Doctor</button>
+    </div>
+
+    <div class="modal-body">
+      <!-- Tab 1: Whisper Models -->
+      <div class="settings-pane" id="pane-models">
+        <div class="hardware-banner" id="models-hardware-banner">Checking local hardware…</div>
+        <ul class="model-list" id="models-catalog"></ul>
+      </div>
+
+      <!-- Tab 2: AI Providers -->
+      <div class="settings-pane" id="pane-providers" hidden>
+        <div class="field">
+          <label for="cfg-default-provider">Active default AI provider</label>
+          <select id="cfg-default-provider"></select>
+          <p class="hint">Auto can select a cloud CLI or API and send it text and context. For offline use, explicitly select a local endpoint and model.</p>
+        </div>
+        <ul class="provider-list" id="providers-list"></ul>
+        <div class="provider-editor card-subtle" id="provider-editor" hidden>
+          <h3 id="pe-title">Configure provider</h3>
+          <div class="two-col-fields">
+            <div class="field">
+              <label for="pe-model-select">Available models</label>
+              <select id="pe-model-select"><option value="">Provider default / custom</option></select>
+            </div>
+            <div class="field">
+              <label for="pe-model">Model name <span class="opt">· or custom ID</span></label>
+              <input type="text" id="pe-model" list="pe-model-list" placeholder="Leave blank for account default" autocomplete="off">
+              <datalist id="pe-model-list"></datalist>
+            </div>
+          </div>
+          <div class="field" id="pe-effort-wrap">
+            <label for="pe-effort">Reasoning effort <span class="opt">· optional</span></label>
+            <select id="pe-effort">
+              <option value="">Default</option>
+              <option value="low">low (fastest)</option>
+              <option value="medium">medium</option>
+              <option value="high">high</option>
+            </select>
+          </div>
+          <div class="field" id="pe-baseurl-wrap">
+            <label for="pe-baseurl">Base URL</label>
+            <input type="text" id="pe-baseurl" placeholder="https://api.openai.com/v1" autocomplete="off">
+          </div>
+          <div class="field" id="pe-apikey-wrap">
+            <label for="pe-apikey">API key <span class="opt" id="pe-apikey-hint">· stored locally, never logged</span></label>
+            <input type="password" id="pe-apikey" placeholder="Leave blank to keep existing key or env var" autocomplete="off">
+          </div>
+          <div class="provider-editor-actions">
+            <button type="button" class="ghost" id="btn-test-provider">Test connection</button>
+            <button type="button" class="go compact-go" id="btn-save-provider">Save provider</button>
+          </div>
+          <p class="state" id="pe-test-result" role="status"></p>
+        </div>
+      </div>
+
+      <!-- Tab 3: Defaults & Doctor -->
+      <div class="settings-pane" id="pane-defaults" hidden>
+        <div class="two-col-fields">
+          <div class="field">
+            <label for="cfg-def-target">Default target language</label>
+            <select id="cfg-def-target">
+              <option value="en">English</option><option value="es">Spanish</option><option value="ja">Japanese</option>
+              <option value="ko">Korean</option><option value="zh">Chinese</option><option value="fr">French</option>
+              <option value="de">German</option><option value="pt">Portuguese</option><option value="it">Italian</option><option value="ru">Russian</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="cfg-def-layout">Default layout</label>
+            <select id="cfg-def-layout">
+              <option value="aligned">Word by word</option>
+              <option value="stacked">Full sentence</option>
+            </select>
+          </div>
+        </div>
+        <div class="two-col-fields">
+          <div class="field">
+            <label for="cfg-batch-size">Cues per LLM batch</label>
+            <input type="number" id="cfg-batch-size" min="5" max="60" value="25">
+          </div>
+          <div class="field">
+            <label for="cfg-context-win">Neighbor context cues</label>
+            <input type="number" id="cfg-context-win" min="0" max="15" value="6">
+          </div>
+        </div>
+        <div class="learning-options">
+          <label class="check"><input type="checkbox" id="cfg-show-bible" checked><span>Enable Pass 0 Episode Show Bible (recommended for consistent character names &amp; register)</span></label>
+          <label class="check"><input type="checkbox" id="cfg-two-pass"><span>Always use 2-pass Translate → Align (recommended for small local Ollama models &lt;14B)</span></label>
+        </div>
+        <div class="modal-inline-actions">
+          <button type="button" class="go compact-go" id="btn-save-defaults">Save defaults</button>
+        </div>
+
+        <hr class="modal-divider">
+        <h3>System Doctor</h3>
+        <div class="doctor-grid" id="doctor-details"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Zero-Copy Local File Browser Modal -->
+<div class="modal-backdrop" id="modal-browse" role="dialog" aria-modal="true" aria-labelledby="modal-browse-title" hidden>
+  <div class="modal-panel">
+    <div class="modal-head">
+      <h2 id="modal-browse-title">Choose local file (zero-copy)</h2>
+      <button type="button" class="icon-btn" data-close-modal="modal-browse" aria-label="Close file browser">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="folder-heading">
+        <p class="file-path" id="browse-crumb">Loading…</p>
+        <button class="ghost compact" id="btn-browse-up" type="button" hidden>↑ Parent folder</button>
+      </div>
+      <div class="field search-field">
+        <label class="sr-only" for="browse-search">Filter files or folders</label>
+        <input type="search" id="browse-search" placeholder="Filter this folder…" autocomplete="off">
+      </div>
+      <p class="state" id="browse-state" role="status"></p>
+      <ul class="listing modal-listing" id="browse-listing" aria-label="Local files and folders"></ul>
+    </div>
+  </div>
+</div>
+
+<!-- Show Bible Modal -->
+<div class="modal-backdrop" id="modal-bible" role="dialog" aria-modal="true" aria-labelledby="modal-bible-title" hidden>
+  <div class="modal-panel">
+    <div class="modal-head">
+      <h2 id="modal-bible-title">Episode Show Bible</h2>
+      <button type="button" class="icon-btn" data-close-modal="modal-bible" aria-label="Close Show Bible">×</button>
+    </div>
+    <div class="modal-body" id="bible-body"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<footer class="page-footer">
+  <span>glosSub</span>
+  <p>Open-source bilingual subtitles — one scene at a time.</p>
+</footer>
+
+<script type="module" src="/app.js"></script>
+</body>
+</html>

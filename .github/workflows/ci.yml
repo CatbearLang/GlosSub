@@ -1,0 +1,113 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  fmt:
+    name: Format Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - name: Check rustfmt
+        run: cargo fmt --all -- --check
+
+  frontend-syntax:
+    name: Frontend ES Module Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate web JS/MJS syntax
+        run: |
+          node --check web/app.js
+          for f in web/modules/*.mjs; do
+            node --check "$f"
+          done
+
+  build-and-test:
+    name: Build, Clippy & Test (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS arm64 (Metal)
+            os: macos-latest
+            features: "--features metal"
+          - name: Ubuntu x86_64 (CPU)
+            os: ubuntu-latest
+            features: ""
+          - name: Windows x86_64 (CPU)
+            os: windows-latest
+            features: ""
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.name }}
+
+      - name: Install Linux build dependencies & FFmpeg
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake clang libclang-dev pkg-config ffmpeg
+
+      - name: Install macOS build dependencies & FFmpeg
+        if: runner.os == 'macOS'
+        run: |
+          brew install cmake ffmpeg
+          if [ -d "/Library/Developer/CommandLineTools/usr/lib" ]; then
+            echo "LIBCLANG_PATH=/Library/Developer/CommandLineTools/usr/lib" >> "$GITHUB_ENV"
+          fi
+
+      - name: Install Windows FFmpeg & configure libclang
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install ffmpeg -y --no-progress
+          if (Test-Path "C:\Program Files\LLVM\bin") {
+            "LIBCLANG_PATH=C:\Program Files\LLVM\bin" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          }
+
+      - name: Run cargo clippy
+        run: cargo clippy ${{ matrix.features }} --all-targets -- -D warnings
+
+      - name: Run cargo test
+        run: cargo test --locked ${{ matrix.features }}
+
+      - uses: actions/setup-node@v4
+        if: runner.os == 'Linux'
+        with:
+          node-version: "22"
+
+      - name: Apple adapter regression tests (offline)
+        if: runner.os == 'Linux'
+        run: python3 -m unittest discover -s examples/apple-local
+
+      - name: Browser regression test (Chrome)
+        if: runner.os == 'Linux'
+        run: |
+          chmod +x tests/browser/whisper-stub.mjs
+          cargo build --locked
+          npm ci --prefix tests/browser
+          npm --prefix tests/browser test
