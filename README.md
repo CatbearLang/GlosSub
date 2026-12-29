@@ -21,6 +21,12 @@ Local Whisper transcription · Color-matched interlinear subtitles · Click-word
 
 ---
 
+## Goal
+
+GlosSub is a subtitle translator that uses AI to help people learn languages. Watch videos you enjoy with bilingual subtitles, and learn new words and phrases in context.
+
+---
+
 ## The Same Color, The Same Idea
 
 Standard dual subtitles force your eyes to guess which foreign words correspond to which part of the translation — especially across different word orders like **Japanese/Korean (SOV) → English/Spanish (SVO)** or **German separable verbs**.
