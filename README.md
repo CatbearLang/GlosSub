@@ -209,47 +209,22 @@ When `--provider` is left on `auto` (the default), GlosSub automatically picks:
 
 GlosSub stores configuration in `%LOCALAPPDATA%\glossub\config.toml` on Windows and `~/.glossub/config.toml` on Unix. Set `GLOSSUB_HOME` to choose a separate data directory. Keep that directory outside your checkout. Before sharing diagnostic output, remove account details and local paths.
 
-### Provider Terms & Responsible Use
+### Provider Terms
 
-GlosSub works with the plan you already pay for by running each vendor's own CLI. The notes below summarize the vendors' public pages as read on **December 29, 2026**. They are not legal advice, terms change, and what applies to you depends on your plan, your country and how you use or distribute the software. Read the linked pages before you use a subscription.
+GlosSub runs each vendor's official CLI on your computer, signed in with your own account. It does not extract subscription tokens, share accounts or rotate them to get around limits.
 
-| Provider | Outlook | What the vendor says |
+| Provider | Outlook | Notes (checked December 29, 2026) |
 |---|---|---|
-| 🟢 **Google Antigravity** (`agy`) | Favorable | The [terms](https://antigravity.google/terms) permit running the unmodified Antigravity harness through supported interfaces, including the CLI in headless mode. The [FAQ](https://antigravity.google/docs/faq/) names `agy -p`. They prohibit using its credentials directly in third-party software, turning it into a raw model proxy, and sharing, pooling or reselling access. |
-| 🟢 **ChatGPT / Codex** (`codex`) | Favorable, with conditions | OpenAI documents [`codex exec`](https://learn.chatgpt.com/docs/non-interactive-mode) for scripts and recommends API keys as the default for automation. It also offers [ChatGPT plan usage for open-source and locally hosted apps](https://developers.openai.com/siwc/token-sharing-open-source) through Sign in with ChatGPT, which GlosSub does not use yet. |
-| 🟡 **Claude** (`claude`) | Needs more caution | Anthropic lets users sign in to the unmodified Claude Code with their own subscription, but sets extra [conditions](https://code.claude.com/docs/en/legal-and-compliance) for products that run it. It tells developers building on Claude to use API keys, and does not permit third-party apps to route requests through subscription credentials on behalf of their users. If in doubt, use the `anthropic` provider with your own API key. |
+| 🟢 **Antigravity** | Favorable | Google [permits](https://antigravity.google/docs/faq/) running the unmodified CLI with `agy -p`, but not as a raw model proxy. |
+| 🟢 **Codex** | Favorable, with conditions | OpenAI documents [`codex exec`](https://learn.chatgpt.com/docs/non-interactive-mode) for scripts and supports [open-source apps](https://developers.openai.com/siwc/token-sharing-open-source). |
+| 🟡 **Claude** | Needs more caution | Anthropic sets [extra conditions](https://code.claude.com/docs/en/legal-and-compliance) for third-party products. If in doubt, use an API key. |
 
-The terms for the `gemini` CLI and the direct APIs were not part of this review.
+- **Don't** resell or share subscriptions, rotate accounts, expose them as an API, or promise unlimited or free translations. Your account could be suspended.
+- **Choose your provider.** `auto` may use an account you did not expect.
+- **Privacy:** the provider can receive subtitle text, surrounding dialogue and the title or filename. Audio and video stay on your computer.
+- **Planned:** consent before using a subscription, manual provider selection by default, an in-app privacy notice, and Sign in with ChatGPT.
 
-**How GlosSub uses these tools**
-
-- It runs the vendor's official CLI, installed and signed in by you, on your own computer.
-- Each person uses their own account. GlosSub does not share the maintainer's subscription or anyone else's.
-- It does not extract OAuth tokens from subscription logins.
-- It does not rotate accounts to get around usage limits.
-
-**Please do not use GlosSub to**
-
-- sell or share access to someone else's subscription;
-- rotate accounts to avoid limits;
-- turn a subscription into a general-purpose API for other people;
-- advertise unlimited or guaranteed free translations;
-- present GlosSub as an official product of any of these companies.
-
-Breaking a provider's terms can lead to your account being suspended. If you plan to sell or host a product based on GlosSub, review the commercial terms first.
-
-**Choose your provider before you translate.** With `auto`, GlosSub uses the first available CLI and may spend quota from an account you did not expect. Select a provider under **Models & Settings → AI Providers**, or pass `--provider`.
-
-**What is sent.** Audio and video stay on your computer. The selected provider can receive subtitle text, phrases you click, surrounding dialogue, the title or filename, and glossary context. The provider handles that data under its own terms and privacy settings. A local model on your own machine keeps the text on your device.
-
-**Planned, not implemented yet**
-
-- Explicit consent before GlosSub uses a subscription.
-- Manual provider selection in place of the automatic default.
-- An in-app privacy notice that shows what each provider receives.
-- An evaluation of the official Sign in with ChatGPT integration for open-source apps.
-
-**Independence.** GlosSub is an independent open-source project. It is not affiliated with, endorsed by or sponsored by OpenAI, Google or Anthropic. Product names and trademarks belong to their owners.
+GlosSub is independent and not affiliated with OpenAI, Google or Anthropic. This is not legal advice.
 
 ---
 
