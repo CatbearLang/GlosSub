@@ -25,6 +25,10 @@ Local Whisper transcription · Color-matched interlinear subtitles · Click-word
 
 GlosSub is a subtitle translator that uses AI to help people learn languages. Watch videos you enjoy with bilingual subtitles, and learn new words and phrases in context.
 
+![GlosSub player showing a Japanese line with Spanish subtitles: matching words share a color, with romaji below, a grammar note and the transcript at the side](docs/images/watch-and-learn.webp)
+
+<p align="center"><sub>Watching a sample scene in Japanese with Spanish subtitles.</sub></p>
+
 ---
 
 ## The Same Color, The Same Idea
